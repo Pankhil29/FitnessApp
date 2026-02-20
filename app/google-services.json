@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "1092580698",
+    "project_id": "fitness-tracker-e2680",
+    "storage_bucket": "fitness-tracker-e2680.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1092580698:android:4148a83104a1b856da6f63",
+        "android_client_info": {
+          "package_name": "com.example.fitnessfirebase"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1092580698-m0tubopa5anrrkskn7qeuqdbtf37jpr1.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.fitnessfirebase",
+            "certificate_hash": "33ff09713e8a70f32117f4ed7eaff42db0b58962"
+          }
+        },
+        {
+          "client_id": "1092580698-od3ti32le9forsj9n8iokuj2edjig0o3.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCLHTG1o0BFx3xponMXQPWunZJJTu0S3W0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1092580698-od3ti32le9forsj9n8iokuj2edjig0o3.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
