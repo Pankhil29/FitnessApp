@@ -1,5 +1,8 @@
 package com.example.fitnessfirebase
 
+import com.example.fitnessfirebase.ui.theme.FitnessFirebaseTheme
+import com.example.fitnessfirebase.ui.components.AppNavigation
+
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -40,7 +43,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.material.icons.filled.Add
@@ -61,9 +71,7 @@ object AppShapes {
     val card = RoundedCornerShape(24.dp)
     val button = RoundedCornerShape(12.dp)
 }
-class MainActivity : ComponentActivity(), SensorEventListener {
-    private lateinit var sensorManager: SensorManager
-    private var stepSensor: Sensor? = null
+class MainActivity : ComponentActivity() {
     private val repository = FitnessRepository() // Nayi repository ko initialize karein
     private var userEmail by mutableStateOf("") // Email ko global rakhein
     // 1. Step count ko track karne ke liye state variable
@@ -71,14 +79,6 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        stepSensor = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
-
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION)
-            != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), 1)
-        }
 
         window.statusBarColor = android.graphics.Color.WHITE
         val view = window.decorView
@@ -105,45 +105,20 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                         onSuccess = { currentScreen = "login" },
                         onToggle = { currentScreen = "login" })
 
-                    "dashboard" -> DashboardStructure(
-                        email = userEmail,
-                        steps = _totalSteps.toInt(),
-                        repository = repository,// 2. Steps ko dashboard mein pass karein
-                        onLogout = {
-                            auth.signOut()
-                            currentScreen = "login"
-                        }
-                    )
+                    "dashboard" -> FitnessFirebaseTheme {
+                        AppNavigation(
+                            email = userEmail,
+                            steps = _totalSteps.toInt(),
+                            repository = repository,
+                            onLogout = {
+                                auth.signOut()
+                                currentScreen = "login"
+                            }
+                        )
+                    }
                 }
             }
         }
-    }
-
-    // 3. Sensor data receive karne ka logic
-    override fun onSensorChanged(event: SensorEvent?) {
-        if (event?.sensor?.type == Sensor.TYPE_STEP_COUNTER) {
-            val sensorValue = event.values[0].toInt()
-            // Repository ko call karein taaki 1,55,130 minus ho sake
-            repository.syncSteps(userEmail, sensorValue) { actualSteps ->
-                _totalSteps = actualSteps.toFloat() // UI mein sirf aaj ke steps dikhenge
-            }
-        }
-    }
-
-    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
-
-    // 4. App chalu hote hi sensor start karein
-    override fun onResume() {
-        super.onResume()
-        stepSensor?.let {
-            sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
-        }
-    }
-
-    // 5. Battery bachane ke liye sensor stop karein
-    override fun onPause() {
-        super.onPause()
-        sensorManager.unregisterListener(this)
     }
 }
 
@@ -163,8 +138,22 @@ fun AuthScreen(isLogin: Boolean, onSuccess: (String) -> Unit, onToggle: () -> Un
     var password by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var confirmPass by remember { mutableStateOf("") }
+    
+    // OTP Specific State
+    var isOtpPhase by remember { mutableStateOf(false) }
+    var expectedOtp by remember { mutableStateOf("") }
+    var enteredOtp by remember { mutableStateOf(List(6) { "" }) }
+    val focusRequesters = remember { List(6) { FocusRequester() } }
+
     val auth = FirebaseAuth.getInstance()
     val context = LocalContext.current
+
+    // Password Checks
+    val hasMinLength = password.length >= 8
+    val hasUpper = password.any { it.isUpperCase() }
+    val hasLower = password.any { it.isLowerCase() }
+    val hasSpecial = password.any { !it.isLetterOrDigit() }
+    val isPasswordValid = hasMinLength && hasUpper && hasLower && hasSpecial
 
     Column(modifier = Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -173,34 +162,96 @@ fun AuthScreen(isLogin: Boolean, onSuccess: (String) -> Unit, onToggle: () -> Un
             Icon(Icons.Default.Person, contentDescription = null, tint = PrimaryGreen, modifier = Modifier.size(40.dp))
         }
 
-        Text(if(isLogin) "Welcome Back" else "Create Account", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text(if(isOtpPhase) "Verify Email" else if(isLogin) "Welcome Back" else "Create Account", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(30.dp))
 
-        if(!isLogin) OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text("Full Name") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email Address") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-        if(!isLogin) OutlinedTextField(value = confirmPass, onValueChange = { confirmPass = it }, label = { Text("Confirm Password") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        Button(onClick = {
-            if(isLogin) {
-                auth.signInWithEmailAndPassword(email, password).addOnCompleteListener {
-                    if(it.isSuccessful) onSuccess(email) else Toast.makeText(context, "Login Failed", Toast.LENGTH_SHORT).show()
+        if (!isOtpPhase) {
+            if(!isLogin) OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text("Full Name") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email Address") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+            
+            // Live Password Validation
+            if (!isLogin && password.isNotEmpty() && !isPasswordValid) {
+                Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp, start = 4.dp)) {
+                    if (!hasMinLength) Text("• 8+ characters required", fontSize = 12.sp, color = Color.Red)
+                    if (!hasUpper) Text("• Uppercase letter required", fontSize = 12.sp, color = Color.Red)
+                    if (!hasLower) Text("• Lowercase letter required", fontSize = 12.sp, color = Color.Red)
+                    if (!hasSpecial) Text("• Special character required", fontSize = 12.sp, color = Color.Red)
                 }
-            } else {
-                if(password == confirmPass) {
+            }
+            
+            if(!isLogin) OutlinedTextField(value = confirmPass, onValueChange = { confirmPass = it }, label = { Text("Confirm Password") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Button(onClick = {
+                if(isLogin) {
+                    auth.signInWithEmailAndPassword(email, password).addOnCompleteListener {
+                        if(it.isSuccessful) onSuccess(email) else Toast.makeText(context, "Login Failed", Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    if (isPasswordValid) {
+                        if(password == confirmPass) {
+                            expectedOtp = (100000..999999).random().toString()
+                            isOtpPhase = true
+                            Toast.makeText(context, "Mock OTP Sent: $expectedOtp", Toast.LENGTH_LONG).show()
+                        } else { Toast.makeText(context, "Passwords do not match", Toast.LENGTH_SHORT).show() }
+                    } else {
+                        Toast.makeText(context, "Please meet password requirements", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }, modifier = Modifier.fillMaxWidth().height(55.dp), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)) {
+                Text(if(isLogin) "Login" else "Sign Up", fontSize = 18.sp)
+            }
+
+            Text(if(isLogin) "New user? Sign Up" else "Have an account? Login",
+                modifier = Modifier.padding(top = 16.dp).clickable { onToggle() }, color = PrimaryGreen, fontWeight = FontWeight.Medium)
+        } else {
+            // OTP PHASE UI
+            Text("Enter the 6-digit code sent to your email", fontSize = 14.sp, color = Color.Gray, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Spacer(modifier = Modifier.height(24.dp))
+            
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                for (i in 0 until 6) {
+                    OutlinedTextField(
+                        value = enteredOtp[i],
+                        onValueChange = { newValue ->
+                            if (newValue.length <= 1) {
+                                val list = enteredOtp.toMutableList()
+                                list[i] = newValue
+                                enteredOtp = list
+                                if (newValue.isNotEmpty() && i < 5) {
+                                    focusRequesters[i+1].requestFocus()
+                                } else if (newValue.isEmpty() && i > 0) {
+                                    focusRequesters[i-1].requestFocus()
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f).aspectRatio(0.8f).focusRequester(focusRequesters[i]),
+                        textStyle = TextStyle(textAlign = TextAlign.Center, fontSize = 20.sp, fontWeight = FontWeight.Bold),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(30.dp))
+
+            Button(onClick = {
+                val inputOtp = enteredOtp.joinToString("")
+                if (inputOtp == expectedOtp) {
                     auth.createUserWithEmailAndPassword(email, password).addOnCompleteListener {
                         if(it.isSuccessful) onSuccess(email) else Toast.makeText(context, "Signup Failed", Toast.LENGTH_SHORT).show()
                     }
-                } else { Toast.makeText(context, "Passwords do not match", Toast.LENGTH_SHORT).show() }
+                } else {
+                    Toast.makeText(context, "Incorrect OTP", Toast.LENGTH_SHORT).show()
+                }
+            }, modifier = Modifier.fillMaxWidth().height(55.dp), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)) {
+                Text("Verify & Create Account", fontSize = 18.sp)
             }
-        }, modifier = Modifier.fillMaxWidth().height(55.dp), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreen)) {
-            Text(if(isLogin) "Login" else "Sign Up", fontSize = 18.sp)
+            
+            Text("Cancel", modifier = Modifier.padding(top = 16.dp).clickable { isOtpPhase = false }, color = Color.Gray, fontWeight = FontWeight.Medium)
         }
-
-        Text(if(isLogin) "New user? Sign Up" else "Have an account? Login",
-            modifier = Modifier.padding(top = 16.dp).clickable { onToggle() }, color = PrimaryGreen, fontWeight = FontWeight.Medium)
     }
 }
 @Composable

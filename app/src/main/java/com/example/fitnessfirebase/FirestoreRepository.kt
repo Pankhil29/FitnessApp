@@ -46,4 +46,47 @@ class FitnessRepository {
             .addOnSuccessListener { println("DEBUG: Firebase Success!") }
             .addOnFailureListener { e -> println("DEBUG: Firebase Error: ${e.message}") }
     }
+
+    // Water data fetch karne ke liye
+    fun fetchWater(email: String, onResult: (Int) -> Unit) {
+        if (email.isEmpty()) return
+        val docRef = db.collection("users").document(email).collection("dailyStats").document(today)
+        docRef.get().addOnSuccessListener { doc ->
+            if (doc.exists()) {
+                val glasses = doc.getLong("waterIntake")?.toInt() ?: 0
+                onResult(glasses)
+            } else {
+                onResult(0)
+            }
+        }.addOnFailureListener {
+            onResult(0)
+        }
+    }
+
+    fun saveUserProfile(email: String, weight: String, height: String, bmi: String, onComplete: (Boolean) -> Unit = {}) {
+        if (email.isEmpty()) {
+            onComplete(false)
+            return
+        }
+        val data = hashMapOf("weight" to weight, "height" to height, "bmi" to bmi)
+        db.collection("users").document(email).set(data, com.google.firebase.firestore.SetOptions.merge())
+            .addOnSuccessListener { onComplete(true) }
+            .addOnFailureListener { onComplete(false) }
+    }
+
+    fun fetchUserProfile(email: String, onResult: (String, String, String) -> Unit) {
+        if (email.isEmpty()) return
+        db.collection("users").document(email).get().addOnSuccessListener { doc ->
+            if (doc.exists()) {
+                val weight = doc.get("weight")?.toString() ?: "70"
+                val height = doc.get("height")?.toString() ?: "175"
+                val bmi = doc.get("bmi")?.toString() ?: "22.9"
+                onResult(weight, height, bmi)
+            } else {
+                onResult("70", "175", "22.9")
+            }
+        }.addOnFailureListener {
+            onResult("70", "175", "22.9")
+        }
+    }
 }
