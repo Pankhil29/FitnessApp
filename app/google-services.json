@@ -14,11 +14,11 @@
       },
       "oauth_client": [
         {
-          "client_id": "1092580698-m0tubopa5anrrkskn7qeuqdbtf37jpr1.apps.googleusercontent.com",
+          "client_id": "1092580698-up56dsmc9rue0p6uai6i5rvkfgdft0sc.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "com.example.fitnessfirebase",
-            "certificate_hash": "33ff09713e8a70f32117f4ed7eaff42db0b58962"
+            "certificate_hash": "0bbb2b17d0b7d48c537a30aa19f3b7916bddd17a"
           }
         },
         {

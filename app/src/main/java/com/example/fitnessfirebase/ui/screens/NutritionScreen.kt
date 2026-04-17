@@ -22,12 +22,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.fitnessfirebase.FitnessRepository
 import com.example.fitnessfirebase.ui.theme.*
-
-data class FoodLog(val name: String, val type: String, val calories: Int, val prot: Int, val carb: Int, val fat: Int)
+import com.example.fitnessfirebase.FoodLog
+import androidx.compose.ui.res.stringResource
+import com.example.fitnessfirebase.R
 
 @Composable
-fun NutritionScreen(modifier: Modifier = Modifier) {
+fun NutritionScreen(
+    modifier: Modifier = Modifier,
+    email: String,
+    repository: FitnessRepository
+) {
     var dailyGoal by remember { mutableStateOf(2000) }
     var proGoal by remember { mutableStateOf(150) }
     var carbGoal by remember { mutableStateOf(200) }
@@ -35,7 +41,6 @@ fun NutritionScreen(modifier: Modifier = Modifier) {
     var isVeg by remember { mutableStateOf(true) }
 
     var logs by remember { mutableStateOf(emptyList<FoodLog>()) }
-
     var showDialog by remember { mutableStateOf(false) }
     var showGoalDialog by remember { mutableStateOf(false) }
 
@@ -45,6 +50,14 @@ fun NutritionScreen(modifier: Modifier = Modifier) {
     val curCarb = logs.sumOf { it.carb }
     val curFat = logs.sumOf { it.fat }
 
+    LaunchedEffect(email) {
+        if (email.isNotEmpty()) {
+            repository.fetchFoodLogs(email) { fetchedLogs ->
+                logs = fetchedLogs
+            }
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -53,10 +66,26 @@ fun NutritionScreen(modifier: Modifier = Modifier) {
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
-        MacroBreakdownSection(remCals, curPro, proGoal, curCarb, carbGoal, curFat, fatGoal, onEditGoal = { showGoalDialog = true })
+        MacroBreakdownSection(
+            remCals = remCals,
+            cPro = curPro, mPro = proGoal,
+            cCarb = curCarb, mCarb = carbGoal,
+            cFat = curFat, mFat = fatGoal,
+            onEditGoal = { showGoalDialog = true }
+        )
+
         DietPreferenceToggle(isVeg = isVeg, onToggle = { isVeg = it })
+
         AiSuggestionCard(isVeg)
-        FoodLogSection(logs = logs, onAddLog = { showDialog = true }, onRemoveLog = { logs = logs - it })
+
+        FoodLogSection(
+            logs = logs,
+            onAddLog = { showDialog = true },
+            onRemoveLog = { log ->
+                logs = logs - log
+                repository.deleteFoodLog(email, log)
+            }
+        )
     }
 
     if (showDialog) {
@@ -64,6 +93,7 @@ fun NutritionScreen(modifier: Modifier = Modifier) {
             onDismiss = { showDialog = false },
             onSave = { dish ->
                 logs = logs + dish
+                repository.addFoodLog(email, dish)
                 showDialog = false
             }
         )
@@ -88,232 +118,78 @@ fun NutritionScreen(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun DietPreferenceToggle(isVeg: Boolean, onToggle: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().background(SurfaceWhite, RoundedCornerShape(12.dp)).padding(4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
+fun MacroBreakdownSection(remCals: Int, cPro: Int, mPro: Int, cCarb: Int, mCarb: Int, cFat: Int, mFat: Int, onEditGoal: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().shadow(8.dp, RoundedCornerShape(24.dp)),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = SurfaceWhite)
     ) {
-        Button(
-            onClick = { onToggle(true) },
-            colors = ButtonDefaults.buttonColors(containerColor = if (isVeg) PrimaryVibrant else Color.Transparent),
-            modifier = Modifier.weight(1f),
-            elevation = if (isVeg) ButtonDefaults.buttonElevation(4.dp) else null
-        ) {
-            Text("Veg", color = if (isVeg) Color.White else TextSecondary)
-        }
-        Button(
-            onClick = { onToggle(false) },
-            colors = ButtonDefaults.buttonColors(containerColor = if (!isVeg) PrimaryVibrant else Color.Transparent),
-            modifier = Modifier.weight(1f),
-            elevation = if (!isVeg) ButtonDefaults.buttonElevation(4.dp) else null
-        ) {
-            Text("Non-Veg", color = if (!isVeg) Color.White else TextSecondary)
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.calories_remaining), style = Typography.titleMedium)
+                    IconButton(onClick = onEditGoal) { Icon(Icons.Filled.Edit, null, tint = PrimaryVibrant, modifier = Modifier.size(16.dp)) }
+                }
+                Text("$remCals kcal", style = Typography.titleLarge, fontWeight = FontWeight.Bold, color = PrimaryVibrant)
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                MacroBar(Modifier.weight(1f), stringResource(R.string.protein), "$cPro/${mPro}g", if (mPro > 0) cPro.toFloat() / mPro else 0f, StandingPurple)
+                MacroBar(Modifier.weight(1f), stringResource(R.string.carbs), "$cCarb/${mCarb}g", if (mCarb > 0) cCarb.toFloat() / mCarb else 0f, WaterBlue)
+                MacroBar(Modifier.weight(1f), stringResource(R.string.fats), "$cFat/${mFat}g", if (mFat > 0) cFat.toFloat() / mFat else 0f, PrimaryVariant)
+            }
         }
     }
-}
-
-@Composable
-fun EditGoalDialog(
-    currentGoal: Int,
-    currentPro: Int,
-    currentCarb: Int,
-    currentFat: Int,
-    onDismiss: () -> Unit,
-    onSave: (Int, Int, Int, Int) -> Unit
-) {
-    var goalInput by remember { mutableStateOf(currentGoal.toString()) }
-    var proInput by remember { mutableStateOf(currentPro.toString()) }
-    var carbInput by remember { mutableStateOf(currentCarb.toString()) }
-    var fatInput by remember { mutableStateOf(currentFat.toString()) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Set Daily Goals", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = goalInput,
-                    onValueChange = { goalInput = it },
-                    label = { Text("Daily Calories Goal") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = proInput,
-                    onValueChange = { proInput = it },
-                    label = { Text("Protein Goal (g)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = carbInput,
-                    onValueChange = { carbInput = it },
-                    label = { Text("Carbs Goal (g)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = fatInput,
-                    onValueChange = { fatInput = it },
-                    label = { Text("Fats Goal (g)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { 
-                    onSave(
-                        goalInput.toIntOrNull() ?: currentGoal,
-                        proInput.toIntOrNull() ?: currentPro,
-                        carbInput.toIntOrNull() ?: currentCarb,
-                        fatInput.toIntOrNull() ?: currentFat
-                    ) 
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryVibrant)
-            ) {
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = TextSecondary) }
-        },
-        containerColor = SurfaceWhite
-    )
 }
 
 @Composable
 fun AddFoodDialog(onDismiss: () -> Unit, onSave: (FoodLog) -> Unit) {
     var name by remember { mutableStateOf("") }
     var cals by remember { mutableStateOf("") }
-    var proc by remember { mutableStateOf("") }
-    var carbc by remember { mutableStateOf("") }
-    var fatc by remember { mutableStateOf("") }
+    var pro by remember { mutableStateOf("") }
+    var carb by remember { mutableStateOf("") }
+    var fat by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add Custom Food", fontWeight = FontWeight.Bold) },
+        title = { Text(stringResource(R.string.add_food_item), fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Dish Name") }, singleLine = true)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.item_name)) })
+                OutlinedTextField(value = cals, onValueChange = { cals = it }, label = { Text(stringResource(R.string.calories)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = cals, onValueChange = { cals = it }, label = { Text("Calories") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = proc, onValueChange = { proc = it }, label = { Text("Protein (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = carbc, onValueChange = { carbc = it }, label = { Text("Carbs (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = fatc, onValueChange = { fatc = it }, label = { Text("Fats (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = pro, onValueChange = { pro = it }, label = { Text(stringResource(R.string.prot_label)) }, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = carb, onValueChange = { carb = it }, label = { Text(stringResource(R.string.carb_label)) }, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = fat, onValueChange = { fat = it }, label = { Text(stringResource(R.string.fat_label)) }, modifier = Modifier.weight(1f))
                 }
             }
         },
         confirmButton = {
-            Button(
-                onClick = {
-                    val dish = FoodLog(
-                        name = name.ifEmpty { "Custom Entry" },
-                        type = "Snack",
-                        calories = cals.toIntOrNull() ?: 0,
-                        prot = proc.toIntOrNull() ?: 0,
-                        carb = carbc.toIntOrNull() ?: 0,
-                        fat = fatc.toIntOrNull() ?: 0
-                    )
-                    onSave(dish)
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryVibrant)
-            ) {
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = TextSecondary) }
-        },
-        containerColor = SurfaceWhite
+            Button(onClick = {
+                onSave(FoodLog(name, "Meal", cals.toIntOrNull() ?: 0, pro.toIntOrNull() ?: 0, carb.toIntOrNull() ?: 0, fat.toIntOrNull() ?: 0))
+            }) { Text(stringResource(R.string.add)) }
+        }
     )
 }
 
 @Composable
-fun MacroBreakdownSection(remCals: Int, cPro: Int, mPro: Int, cCarb: Int, mCarb: Int, cFat: Int, mFat: Int, onEditGoal: () -> Unit) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .shadow(8.dp, RoundedCornerShape(24.dp), spotColor = Color.Black.copy(alpha = 0.05f)),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceWhite)
-    ) {
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Calories Remaining", style = Typography.titleMedium, color = TextPrimary)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    IconButton(onClick = onEditGoal, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Filled.Edit, contentDescription = "Edit Goal", tint = PrimaryVibrant, modifier = Modifier.size(16.dp))
-                    }
-                }
-                Text("$remCals kcal", style = Typography.titleLarge, fontWeight = FontWeight.Bold, color = PrimaryVibrant)
-            }
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                MacroBar(modifier = Modifier.weight(1f), title = "Protein", value = "$cPro/${mPro}g", progress = if (mPro > 0) cPro.toFloat() / mPro else 0f, color = StandingPurple)
-                MacroBar(modifier = Modifier.weight(1f), title = "Carbs", value = "$cCarb/${mCarb}g", progress = if (mCarb > 0) cCarb.toFloat() / mCarb else 0f, color = WaterBlue)
-                MacroBar(modifier = Modifier.weight(1f), title = "Fats", value = "$cFat/${mFat}g", progress = if (mFat > 0) cFat.toFloat() / mFat else 0f, color = PrimaryVariant)
-            }
+fun DietPreferenceToggle(isVeg: Boolean, onToggle: (Boolean) -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth().background(SurfaceWhite, RoundedCornerShape(12.dp)).padding(4.dp)) {
+        Button(onClick = { onToggle(true) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = if (isVeg) PrimaryVibrant else Color.Transparent)) {
+            Text(stringResource(R.string.veg), color = if (isVeg) Color.White else TextSecondary)
         }
-    }
-}
-
-@Composable
-fun MacroBar(modifier: Modifier = Modifier, title: String, value: String, progress: Float, color: Color) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(title, fontSize = 12.sp, color = TextSecondary)
-            Text(value, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+        Button(onClick = { onToggle(false) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = if (!isVeg) PrimaryVibrant else Color.Transparent)) {
+            Text(stringResource(R.string.non_veg), color = if (!isVeg) Color.White else TextSecondary)
         }
-        LinearProgressIndicator(
-            progress = { progress.coerceIn(0f, 1f) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(RoundedCornerShape(3.dp)),
-            color = color,
-            trackColor = color.copy(alpha = 0.2f)
-        )
     }
 }
 
 @Composable
 fun AiSuggestionCard(isVeg: Boolean) {
-    val suggestion = if (isVeg) {
-        "Try a Mixed Bean Salad with Tofu for lunch to hit your protein goal."
-    } else {
-        "Try a Grilled Chicken Salad for lunch to hit your protein goal."
-    }
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .shadow(6.dp, RoundedCornerShape(16.dp), spotColor = PrimaryVibrant.copy(alpha = 0.1f)),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = PrimaryVibrant.copy(alpha = 0.05f))
-    ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Filled.Star, contentDescription = "AI", tint = PrimaryVibrant)
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Smart Suggestion", fontWeight = FontWeight.Bold, color = TextPrimary)
-                Text(suggestion, fontSize = 13.sp, color = TextSecondary)
-            }
+    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = PrimaryVibrant.copy(alpha = 0.05f))) {
+        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Star, null, tint = PrimaryVibrant)
+            Spacer(Modifier.width(12.dp))
+            Text(if (isVeg) stringResource(R.string.suggestion_veg) else stringResource(R.string.suggestion_non_veg), fontSize = 14.sp)
         }
     }
 }
@@ -321,17 +197,12 @@ fun AiSuggestionCard(isVeg: Boolean) {
 @Composable
 fun FoodLogSection(logs: List<FoodLog>, onAddLog: () -> Unit, onRemoveLog: (FoodLog) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Today's Log", style = Typography.titleLarge, color = TextPrimary)
-            IconButton(onClick = onAddLog, modifier = Modifier.background(SurfaceWhite, RoundedCornerShape(8.dp)).shadow(2.dp, RoundedCornerShape(8.dp))) {
-                Icon(Icons.Filled.Add, contentDescription = "Add Food", tint = PrimaryVibrant)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.todays_log), style = Typography.titleLarge)
+            IconButton(onClick = onAddLog, modifier = Modifier.background(SurfaceWhite, RoundedCornerShape(8.dp))) {
+                Icon(Icons.Filled.Add, null, tint = PrimaryVibrant)
             }
         }
-
         logs.forEach { log ->
             FoodItem(log.name, log.type, "${log.calories} kcal", onRemove = { onRemoveLog(log) })
         }
@@ -339,28 +210,54 @@ fun FoodLogSection(logs: List<FoodLog>, onAddLog: () -> Unit, onRemoveLog: (Food
 }
 
 @Composable
+fun EditGoalDialog(currentGoal: Int, currentPro: Int, currentCarb: Int, currentFat: Int, onDismiss: () -> Unit, onSave: (Int, Int, Int, Int) -> Unit) {
+    var g by remember { mutableStateOf(currentGoal.toString()) }
+    var p by remember { mutableStateOf(currentPro.toString()) }
+    var c by remember { mutableStateOf(currentCarb.toString()) }
+    var f by remember { mutableStateOf(currentFat.toString()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.update_macro_goals)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = g, onValueChange = { g = it }, label = { Text(stringResource(R.string.daily_calories)) })
+                OutlinedTextField(value = p, onValueChange = { p = it }, label = { Text(stringResource(R.string.protein_g)) })
+                OutlinedTextField(value = c, onValueChange = { c = it }, label = { Text(stringResource(R.string.carbs_g)) })
+                OutlinedTextField(value = f, onValueChange = { f = it }, label = { Text(stringResource(R.string.fats_g)) })
+            }
+        },
+        confirmButton = { Button(onClick = { onSave(g.toIntOrNull()?:2000, p.toIntOrNull()?:150, c.toIntOrNull()?:200, f.toIntOrNull()?:60) }) { Text(stringResource(R.string.save)) } }
+    )
+}
+
+// MacroBar aur FoodItem UI code waisa hi rahega
+@Composable
+fun MacroBar(modifier: Modifier = Modifier, title: String, value: String, progress: Float, color: Color) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(title, fontSize = 11.sp, color = TextSecondary)
+            Text(value, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
+        LinearProgressIndicator(
+            progress = { progress.coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+            color = color,
+            trackColor = color.copy(alpha = 0.2f)
+        )
+    }
+}
+
+@Composable
 fun FoodItem(name: String, mealType: String, calories: String, onRemove: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceWhite)
-    ) {
-        Row(
-            modifier = Modifier
-                .padding(16.dp)
-            .fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(name, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                Text(mealType, fontSize = 13.sp, color = TextSecondary)
+    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = SurfaceWhite)) {
+        Row(modifier = Modifier.padding(16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(name, fontWeight = FontWeight.Bold)
+                Text(mealType, fontSize = 12.sp, color = TextSecondary)
             }
-            Text(calories, fontWeight = FontWeight.Bold, color = PrimaryVibrant)
-            Spacer(modifier = Modifier.width(16.dp))
-            IconButton(onClick = onRemove, modifier = Modifier.size(24.dp)) {
-                Icon(Icons.Filled.Delete, contentDescription = "Remove", tint = TextSecondary, modifier = Modifier.size(20.dp))
-            }
+            Text(calories, color = PrimaryVibrant, fontWeight = FontWeight.Bold)
+            IconButton(onClick = onRemove) { Icon(Icons.Filled.Delete, null, tint = Color.Gray) }
         }
     }
 }

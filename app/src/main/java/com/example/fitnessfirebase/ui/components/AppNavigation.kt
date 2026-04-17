@@ -29,13 +29,16 @@ import com.example.fitnessfirebase.ui.screens.NutritionScreen
 import com.example.fitnessfirebase.ui.screens.ProfileScreen
 import com.example.fitnessfirebase.ui.screens.WorkoutHubScreen
 import com.example.fitnessfirebase.ui.theme.PrimaryVibrant
+import androidx.compose.ui.res.stringResource
+import com.example.fitnessfirebase.R
 
-enum class Screen(val title: String, val icon: ImageVector, val showInBottomBar: Boolean = true) {
-    Dashboard("Home", Icons.Filled.Home),
-    Workout("Workout", Icons.Filled.Star),
-    Nutrition("Nutrition", Icons.Filled.ShoppingCart),
-    Charts("Progress", Icons.Filled.Warning),
-    Profile("Profile", Icons.Filled.Person, false)
+// Enum mein string resource ID store kar rahe hain title ki jagah
+enum class Screen(val titleResId: Int, val icon: ImageVector, val showInBottomBar: Boolean = true) {
+    Dashboard(R.string.nav_home, Icons.Filled.Home),
+    Workout(R.string.nav_workout, Icons.Filled.Star),
+    Nutrition(R.string.nav_nutrition, Icons.Filled.ShoppingCart),
+    Charts(R.string.nav_progress, Icons.Filled.Warning),
+    Profile(R.string.nav_profile, Icons.Filled.Person, false)
 }
 
 @Composable
@@ -53,10 +56,12 @@ fun AppNavigation(
                 containerColor = Color.White.copy(alpha = 0.9f),
                 contentColor = Color.Gray
             ) {
-                Screen.values().filter { it.showInBottomBar }.forEach { screen ->
+                // Screen.values() ki jagah entries.filter use karna modern approach hai
+                Screen.entries.filter { it.showInBottomBar }.forEach { screen ->
+                    val label = stringResource(screen.titleResId)
                     NavigationBarItem(
-                        icon = { Icon(screen.icon, contentDescription = screen.title) },
-                        label = { Text(screen.title) },
+                        icon = { Icon(screen.icon, contentDescription = label) },
+                        label = { Text(label) },
                         selected = currentScreen == screen,
                         onClick = { currentScreen = screen },
                         colors = NavigationBarItemDefaults.colors(
@@ -74,10 +79,17 @@ fun AppNavigation(
         val modifier = Modifier.padding(innerPadding)
         when (currentScreen) {
             Screen.Dashboard -> DashboardScreen(modifier, email, steps, repository, onProfileClick = { currentScreen = Screen.Profile })
-            Screen.Workout -> WorkoutHubScreen(modifier)
-            Screen.Nutrition -> NutritionScreen(modifier)
+            Screen.Workout -> WorkoutHubScreen(modifier, email, repository)
+            Screen.Nutrition -> NutritionScreen(modifier, email, repository)
             Screen.Charts -> ChartsScreen(modifier)
-            Screen.Profile -> ProfileScreen(modifier, email, repository, onLogout = onLogout, onBack = { currentScreen = Screen.Dashboard })
+            Screen.Profile -> ProfileScreen(
+                modifier = modifier,
+                email = email,
+                repository = repository,
+                onLogout = onLogout,
+                onBack = { currentScreen = Screen.Dashboard },
+                onComplete = { currentScreen = Screen.Dashboard }
+            )
         }
     }
 }
